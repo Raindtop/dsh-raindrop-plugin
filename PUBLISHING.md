@@ -2,11 +2,12 @@
 
 `dsh-raindrop-plugin` 的发布操作手册。照着从上往下做即可。不随包发布（不在 `package.json` 的 `files` 里）。
 
-## 现状（2026-10-29）
+## 现状（2026-12-08）
 
-- npm 上 `dsh-raindrop-plugin@0.4.0` 已发布，`latest = 0.4.0`，shasum `bb25ca414ce8fb909544107e2a0fdb9aadeb9a8e`，8 个文件 / 355 KB。
-- 本地 `web` profile 已从 `link:` 切到 registry 版：依赖写的是 `"0.4.0"`，`bundles` 里有 `dsh-raindrop-plugin`。
+- npm 上 `dsh-raindrop-plugin@0.15.0` 已发布，`latest = 0.15.0`，shasum `9bbf1573b6dbb5b9033fb65c975b54abf27813cc`，15 个文件 / 553 KB（新增 `lib/opencode-models.js` 与 `test/` 两个用例文件）。
+- 本地 `web` profile 当前是 `link:` 指向本仓库，便于边改边测；要验证 npm 产物时再按第 6 节切成 registry 版。
 - 环境：node 25.9、npm 11.21.1（`npm stage` 需要 ≥ 11.15）。
+- 发布方式：granular token（勾 Bypass 2FA）+ `npm publish`。npm 会先回“being processed”，约 1–2 分钟后 `latest` 才真正翻到新版本；这段时间 `npm view` 会报 404，属正常。
 
 ---
 
@@ -41,7 +42,7 @@ git push origin v<新版本>
 ## 1. 发布前检查
 
 - [ ] `version` 已 bump，且这个版本号没发过：`npm view dsh-raindrop-plugin versions --json`
-- [ ] 产物清单正确（应为 12 个文件，`lib/`、`docs/preview.png`、`docs/own-quota.png`、`docs/dsh-versions.png`、`docs/session-project.png`、`cordis.patch.yml`、两个 README、LICENSE、`package.json`）：
+- [ ] 产物清单正确（应为 15 个文件，`lib/`、`test/`、`docs/preview.png`、`docs/own-quota.png`、`docs/dsh-versions.png`、`docs/session-project.png`、`cordis.patch.yml`、两个 README、LICENSE、`package.json`）：
 
       ```bash
       npm pack --dry-run
