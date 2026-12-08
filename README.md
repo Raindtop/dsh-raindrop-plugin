@@ -1,6 +1,6 @@
 # dsh-raindrop-plugin
 
-A DSH web GUI plugin that shows each sidebar session's **calendar day** instead of a relative age ("just now / 5 min / 3 days"), plus a **Date view** panel in the sidebar header (pick which date the row shows, sort by date, filter by date range), a **search field in the new-session workspace picker**, a **project label at the start of each sidebar Session title**, a **per-session git branch badge with a manual branch picker**, a **branch switcher in the composer toolbar** (the plugin never switches branches by itself), a **top alert while the selected model spends your own DeepSeek quota**, a **sidebar footer with the running and latest DSH versions**, a **remembered sidebar width that survives refresh**, and a **hover-reveal sidebar with a pin**.
+A DSH web GUI plugin that shows each sidebar session's **calendar day** instead of a relative age ("just now / 5 min / 3 days"), plus a **Date view** panel in the sidebar header (pick which date the row shows, sort by date, filter by date range), a **search field in the new-session workspace picker**, a **project label at the start of each sidebar Session title**, a **per-session git branch badge with a manual branch picker**, a **branch switcher in the composer toolbar** (the plugin never switches branches by itself), a **top alert while the selected model spends your own DeepSeek quota**, a **sidebar footer with the running and latest DSH versions**, a **remembered sidebar width that survives refresh**, a **hover-reveal sidebar with a pin**, and an **automatic OpenCode model sync** that fills the model picker from OpenCode's local catalog (existing routes only; hand-tuned entries are never overwritten).
 
 ![Sidebar date view](docs/preview.png)
 
@@ -21,6 +21,7 @@ Sessions outside the current year include the year (`2025年10月29日`); the En
 - **Hover sidebar**: the sidebar starts collapsed to its 56px rail; hovering the rail or the sidebar expands it to the remembered width, and leaving collapses it after 120ms. A pin button in the sidebar header keeps it open; click it again to return to hover reveal. The pin state is remembered; hover reveal is on by default. While collapsed, the rail keeps only the app logo/toggle and the account trigger; the new-session, plugin, automation, more, add-workspace, and search shortcuts are hidden and come back with the full sidebar.
 - **Project label**: each Session row opens its title line with its workspace/project name as a small blue chip (a 10px semibold label on a soft blue fill), so a flat session list reads `dsh-raindrop-plugin` / `DeepseekChatBack` / `SuperFish` at a glance. The full directory path is the hover title. The label shares the title's single line, so the row keeps its 32px height and the title keeps the app's full 20px line.
 - **Session git version**: each Session records the git branch of its working directory when it is created, and its row shows a small light-green branch badge (the mismatch warning stays amber). The plugin never switches branches by itself; hovering the row exposes a green branch chip in the action strip whose picker switches this Session to another local branch and updates its recorded branch. The composer toolbar offers the same switcher. Local modifications that do not conflict are carried over by git; when git refuses because changes would be overwritten, a dialog lists the conflicting files and only an explicit "discard and switch" forces the checkout.
+- **OpenCode model sync**: reads OpenCode's `models.json` and `opencode.jsonc` and appends missing models to the matching DSH provider route. It only adds, never creates a route, never overwrites an entry you tuned, and a model you delete stays deleted. The model menu also offers a manual sync. See [OpenCode model sync](#opencode-model-sync).
 - **Date view panel**: the calendar button in the sidebar header (shown while the sidebar is expanded), left of the native view-options sliders.
   - Show date: `Last activity` / `First message`
   - Sort by date: `Default (sidebar order)` / `Date: newest first` / `Date: oldest first`
@@ -100,6 +101,41 @@ When a Session is created, the Host half reads the branch of its `cwd` and store
 - The picker is per Session, but the working directory is shared: switching one Session changes the checkout for every Session in that directory; other Sessions keep their own recorded branch, and their badges show the difference without ever switching back automatically.
 - Switching only addresses Sessions this plugin recorded: the request carries a `sessionId` and a local branch name, and the directory comes from the Host's own store, so it cannot be used to check out an arbitrary directory or ref.
 - Recording happens at creation time, when a blank Session becomes current (re-recorded from HEAD), or when the branch picker switches a Session. Sessions that predate the plugin are backfilled on first sight and flagged `inferred`.
+
+## OpenCode model sync
+
+Keep the DSH model picker in step with the models OpenCode can serve locally. The plugin reads `~/.cache/opencode/models.json` (the models.dev catalog OpenCode maintains) and `~/.config/opencode/opencode.jsonc` (your own provider/model additions), translates each model into a DSH pi-ai entry, and merges it into an **existing** DSH provider route through the public settings service.
+
+- **Existing routes only**: a route matches by id or `baseURL` (DSH `opencode-go` pairs with `https://opencode.ai/zen/go/v1` automatically). The sync never creates a provider and never changes its endpoint or credential reference. It only handles routes that already declare an explicit `models` list; a route that relies entirely on the installed pi-ai catalog, or only on `modelOverrides`, is not converted into a fixed list.
+- **Add, never remove**: the first pass appends missing models to the end of the route list; entries already in the profile stay untouched.
+- **Never overwrite hand tuning**: imported entries are remembered in `$DSH_HOME/storages/raindrop-plugin-opencode-sync.json`. When OpenCode later changes a name, context size, or effort ladder, only an entry that still matches what the plugin wrote is refreshed; once you edit one by hand, the plugin leaves it alone for good.
+- **Deleted stays deleted**: remembered model ids keep a deletion from being undone; removing an auto-imported model from the DSH profile means later syncs will not add it back.
+- **When it runs**: once after the Host starts, whenever OpenCode rewrites `models.json` or `opencode.jsonc` (1.5 s debounce), and every 30 minutes. The model menu's root pane also gets a "Sync OpenCode models" row that runs a pass immediately.
+- **Field mapping**: `limit.context` → `contextWindow`, `limit.output` → `maxTokens`, `image` in `modalities.input` → `input: [text, image]` (video/audio/pdf are dropped, since DSH forwards only text and images), and declared `reasoning_options` effort values → `reasoningEfforts`. A reasoning model without a declared effort ladder gets no effort selector, rather than a guessed wire value that would fail at the provider.
+- **Credentials never cross**: only names, ids, capacities, modalities, and reasoning options are read. An `apiKey` in the OpenCode config is not copied into DSH and never appears in the status route.
+
+The sync is on by default, but it only writes when an OpenCode catalog and a matching DSH route both exist. To turn it off:
+
+```yaml
+# ~/.dsh/profiles/web/cordis.patch.yml
+- id: ui-raindrop-plugin
+  config:
+    opencodeSync:
+      enabled: false
+```
+
+Optional settings:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Turn the whole sync off. |
+| `providers` | automatic | Explicit route → OpenCode provider id map; set a route to `false` to skip it. |
+| `includeDisabled` | `false` | Also sync providers listed in OpenCode’s `disabled_providers`. |
+| `intervalMinutes` | `30` | Periodic pass interval (1–1440 minutes). |
+
+`GET /opencode-models/status` reports the last pass, the source paths, and parse errors (never file contents); `POST /opencode-models/sync` runs a pass immediately.
+
+After upgrading the plugin, reload the Host half (restart `dsh web`, or trigger a profile reload as described under [Install](#install)); the automatic pass and the manual menu row only exist once the new Host code is running. A browser refresh alone updates the client half.
 
 ## Install
 
@@ -191,9 +227,10 @@ The plugin can also be switched off entirely from the GUI's plugin settings, lik
 **Sidebar width**
 
 20. The layout store does not persist `layoutInfo.sidebar`; `setSidebar` clamps 264–420, so collapsing goes through `toggleSidebar` while expanding or setting a width uses `setSidebar`. The plugin stores the width and the hover/pin preference in localStorage; on load it collapses to the rail when hover reveal is on, or restores the width when pinned. Its default expanded width is 360px, and a one-time marker (`dsh-raindrop-plugin:sidebar-width:min-360`) lifts any narrower saved width to 360. A document `pointermove` expands from the rail and schedules the collapse when the pointer is away, but keeps it open while the resize handle is active or any menu/popover is open; the header pin toggles the mode. The frame's React action bag and the pin are internal seams; if absent, the feature no-ops.
+21. **OpenCode model sync**: after `loader.await()`, the Host reads `~/.cache/opencode/models.json` and `~/.config/opencode/opencode.jsonc`, matches existing provider routes by id or `baseURL`, and translates each model into a pi-ai profile. New models, plus entries that still match what the plugin wrote, are written back through `ctx.settings.mutate(entryId, [{ op: 'set', path: ['providers', route, 'models'], value }], revision)`; the resulting volatile `llm-pi-ai` update refreshes the model catalog. Bookkeeping lives in `$DSH_HOME/storages/raindrop-plugin-opencode-sync.json`: `known` keeps a deleted id from coming back, and `managed` records which entries the plugin still owns.
 
 If a future DSH build renames the CSS-module local, the plugin falls back to the row's third direct `<span>` for the clock and its second direct `<span>` for the title; if the row structure changes entirely, it becomes a no-op rather than mangling the row. Sorting/filtering likewise only engages when the structure matches.
 
 ## Compatibility
 
-Written against DSH `0.2.1-rc.5` (web profile). The client half needs the `sessions` service; the Host half needs `webServer`, `connection`, and optionally `sessionQuery` (when absent, the dates route returns an empty map and dates fall back to last activity). The project label optionally reads the public `workspaces` service; without it, the workspace group header or the Session `cwd` still supplies a name. The own-quota alert uses the model label's `data-provider-id` or the Session `modelSelection` projection; when neither exists it stays out of the way. The version row uses `window.__DSH_BOOT__.release` and the npm-backed Host route; an offline Host shows the failure state rather than blocking the UI. The sidebar width/hover feature uses the layout frame's internal `setSidebar`/`toggleSidebar` action bag and its 56px collapsed rail; if either is absent, the sidebar keeps the app's default width. The session git version relies on the public `session/created` event, `sessionQuery`, and a working `git` executable; a non-repository directory, a missing git, or a missing event just means no badge. The plugin never switches branches by itself; only the branch picker changes the checkout. The branch picker additionally needs the Host half's `GET /session-git/list` and `POST /session-git/switch` routes; with an older Host it shows a read failure and leaves the branch alone.
+Written against DSH `0.2.1-rc.5` (web profile). The client half needs the `sessions` service; the Host half needs `webServer`, `connection`, and optionally `sessionQuery` (when absent, the dates route returns an empty map and dates fall back to last activity). The project label optionally reads the public `workspaces` service; without it, the workspace group header or the Session `cwd` still supplies a name. The own-quota alert uses the model label's `data-provider-id` or the Session `modelSelection` projection; when neither exists it stays out of the way. The version row uses `window.__DSH_BOOT__.release` and the npm-backed Host route; an offline Host shows the failure state rather than blocking the UI. The sidebar width/hover feature uses the layout frame's internal `setSidebar`/`toggleSidebar` action bag and its 56px collapsed rail; if either is absent, the sidebar keeps the app's default width. The session git version relies on the public `session/created` event, `sessionQuery`, and a working `git` executable; a non-repository directory, a missing git, or a missing event just means no badge. The plugin never switches branches by itself; only the branch picker changes the checkout. The branch picker additionally needs the Host half's `GET /session-git/list` and `POST /session-git/switch` routes; with an older Host it shows a read failure and leaves the branch alone. The OpenCode model sync needs the Host's `settings`/`configEditor` services, OpenCode's local `models.json` / `opencode.jsonc`, and the model picker's `conversation.input.model.options` slot; when any is absent there is simply no sync pass or no menu row, and no configuration is written. An older Host without the `/opencode-models/*` routes never shows the sync row.

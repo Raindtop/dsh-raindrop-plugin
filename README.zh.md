@@ -1,6 +1,6 @@
 # dsh-raindrop-plugin
 
-一个 DSH Web GUI 插件：把侧边栏会话列表里的**相对时间**（“刚刚 / 5分钟 / 3天 / 2个月”）换成**具体日期**，在侧栏头部加一个「日期视图」面板（切换首次对话/最后活动、按日期排序、按日期范围筛选），在“新会话”的工作区选择菜单里加一个**搜索框**，在每个会话标题行首显示**所属工作区/项目名**（标题行高恢复为应用默认的 20px），在当前模型使用自己的 DeepSeek 账号额度时在**顶部显示告警**，在侧栏底部显示**当前与最新的 DSH 版本**，记住**刷新后不重置的侧栏宽度**，支持**悬停展开侧栏（可 pin 固定）**，并记录每个会话创建时所在的 **git 分支**（会话行显示分支徽标，悬停行后可手动切换，输入框工具栏里也能直接切换当前工作区分支；插件从不自动切分支）。
+一个 DSH Web GUI 插件：把侧边栏会话列表里的**相对时间**（“刚刚 / 5分钟 / 3天 / 2个月”）换成**具体日期**，在侧栏头部加一个「日期视图」面板（切换首次对话/最后活动、按日期排序、按日期范围筛选），在“新会话”的工作区选择菜单里加一个**搜索框**，在每个会话标题行首显示**所属工作区/项目名**（标题行高恢复为应用默认的 20px），在当前模型使用自己的 DeepSeek 账号额度时在**顶部显示告警**，在侧栏底部显示**当前与最新的 DSH 版本**，记住**刷新后不重置的侧栏宽度**，支持**悬停展开侧栏（可 pin 固定）**，记录每个会话创建时所在的 **git 分支**（会话行显示分支徽标，悬停行后可手动切换，输入框工具栏里也能直接切换当前工作区分支；插件从不自动切分支），并把 **OpenCode 本地可用的模型自动同步进模型选择器**（只补已有 provider，手调过的条目不覆盖）。
 
 ![侧边栏日期视图](docs/preview.png)
 
@@ -21,6 +21,7 @@
 - **悬停侧栏**：侧栏平时收起为 56px 图标条；鼠标移到图标条或侧栏上展开到记住的宽度，移开后 120ms 收起。侧栏标题栏里有一个 pin 按钮可固定打开，再点一次回到悬停模式；pin 状态会记住，悬停模式默认开启。收起时图标条只保留应用 logo 和底部账号；新建会话、插件、自动化、更多、添加工作区、搜索等快捷图标都隐藏，悬停展开后随完整侧栏一起回来。
 - **项目标签**：每个会话行在标题行首显示所属工作区/项目名，做成蓝色小 chip（浅蓝底、深蓝字、10px 半粗），平铺的会话列表也能一眼看出 `dsh-raindrop-plugin` / `DeepseekChatBack` / `SuperFish` 等来源；悬停标题可看完整目录。标签和标题同一行，行高恢复为应用默认的 20px。
 - **会话 git 版本**：会话创建时记录其工作目录所在的 git 分支，会话行时钟旁显示浅绿色分支徽标（不一致时保持琥珀色警告）；插件从不自动切换分支，悬停会话行后点操作区的绿色分支徽标，可把这个会话切到另一个本地分支并更新记录；输入框工具栏也有同一个切换入口。未提交的改动不与目标分支冲突时会随切换一起带过去；git 拒绝（会被覆盖）时会弹框列出冲突文件，确认后才丢弃这些改动并强制切换。
+- **OpenCode 模型同步**：读取 OpenCode 的 `models.json` 与 `opencode.jsonc`，把缺失的模型补进匹配的 DSH provider 路由；只加不删、不新建路由、不覆盖手动改过的条目，删除过的模型不会自动回来。模型菜单里也有手动同步入口。详见 [OpenCode 模型同步](#opencode-模型同步)。
 - **日期视图面板**：侧栏头部的日历按钮（侧栏展开时显示，在原生“视图选项”滑杆按钮左侧）。
   - 显示日期：`最后活动` / `首次对话`
   - 按日期排序：`默认（侧栏排序）` / `日期：新 → 旧` / `日期：旧 → 新`
@@ -100,6 +101,41 @@ const OWN_QUOTA_PROVIDERS = new Set(["deepseek-account", "deepseek-official"]);
 - 选择器是会话级的，但工作目录是共享的：切换一个会话会改变该目录的 checkout；同目录其他会话仍保留各自记录的分支，徽标会显示它们与当前 checkout 的差异，但不会自动切回。
 - 切换只针对插件记录过的会话：请求带 `sessionId` 和本地分支名，目录来自 Host 自己的记录，不能借此切到任意目录或 ref。
 - 记录发生在会话创建时、空白会话成为当前会话时（重记当前 HEAD），或通过分支选择器切换时；插件安装前就存在的旧会话在第一次出现在列表时补记当时分支，并标记为 `inferred`。
+
+## OpenCode 模型同步
+
+把 OpenCode 本地可用的模型自动补进 DSH 的模型选择器：插件读取 `~/.cache/opencode/models.json`（OpenCode 自己维护的 models.dev 目录）和 `~/.config/opencode/opencode.jsonc`（你自定义的 provider/model），把每个模型翻译成 DSH 的 pi-ai 配置，再通过公开的 settings 服务合并到**已有的** DSH provider 路由里。
+
+- **只补已有路由**：按路由 id 或 `baseURL` 匹配（例如 DSH 的 `opencode-go` 与 `https://opencode.ai/zen/go/v1` 自动配对）；不会新建 provider，也不会改端点或凭据。只处理已经显式列出 `models` 的路由——完全依赖 pi-ai 内置目录或只用 `modelOverrides` 的路由不会被改成一份固定列表。
+- **只加不删**：第一次同步把缺失的模型追加到该路由的 `models` 末尾；已经在配置里的条目原样保留。
+- **不覆盖手调**：第一次同步导入的模型会记在 `$DSH_HOME/storages/raindrop-plugin-opencode-sync.json`。之后 OpenCode 更新名称/上下文/推理档位时，只有“仍是插件上次写入的那份”才会跟着更新；你手动改过某个模型后，插件就不再动它。
+- **删了就不会回来**：同步记录里保留“见过”的模型 id；你从 DSH 配置里删掉一个自动导入的模型后，后续同步不会把它再加回来。
+- **什么时候同步**：Host 启动后一次、OpenCode 的 `models.json` / `opencode.jsonc` 变化时（1.5 秒防抖）、以及每 30 分钟一次。模型菜单的根层还有一个「同步 OpenCode 模型」按钮，点一下立即同步。
+- **字段映射**：`limit.context` → `contextWindow`，`limit.output` → `maxTokens`，`modalities.input` 里的 `image` → `input: [text, image]`（忽略 video/audio/pdf），`reasoning_options` 里的 effort 值 → `reasoningEfforts`。没有声明 effort 列表的推理模型不会生成推理档位，避免猜错线格式导致请求失败。
+- **不碰凭据**：只读模型名、id、容量、模态和推理选项；OpenCode 配置里的 `apiKey` 不会进入 DSH，也不会出现在状态接口里。
+
+默认开启，但只有同时存在 OpenCode 目录和匹配的 DSH 路由时才会真正写配置。想关掉：
+
+```yaml
+# ~/.dsh/profiles/web/cordis.patch.yml
+- id: ui-raindrop-plugin
+  config:
+    opencodeSync:
+      enabled: false
+```
+
+可选配置：
+
+| 键 | 默认 | 含义 |
+| --- | --- | --- |
+| `enabled` | `true` | 关掉整个同步。 |
+| `providers` | 自动 | 路由 → OpenCode provider id 的显式映射；写 `false` 可跳过某个路由。 |
+| `includeDisabled` | `false` | 连 OpenCode 的 `disabled_providers` 也同步。 |
+| `intervalMinutes` | `30` | 定时同步间隔（1–1440 分钟）。 |
+
+状态接口 `GET /opencode-models/status` 返回最后一次同步结果、源文件路径和错误（不含文件内容）；`POST /opencode-models/sync` 立即触发一次。
+
+升级插件后 Host 半需要重载（重启 `dsh web`，或按「安装」一节的方法触发一次 profile 重载），自动同步和模型菜单里的手动入口才会生效；只刷新浏览器只能更新客户端代码。
 
 ## 安装
 
@@ -192,9 +228,10 @@ const SHOW_YEAR = "auto";   // auto | always | never
 **侧栏宽度**
 
 20. 布局 store 不持久化 `layoutInfo.sidebar`；`setSidebar` 会把宽度夹在 264–420，所以收起要用 `toggleSidebar`，展开/设置宽度用 `setSidebar`。插件把宽度和悬停/pin 状态存进 localStorage；加载时若悬停模式开启就收起到图标条，pin 固定则恢复宽度；默认展开宽度 360px，升级后一次性把低于 360 的保存宽度抬到 360（迁移标记存在 `dsh-raindrop-plugin:sidebar-width:min-360`）。`document` 的 `pointermove` 从图标条展开，并在指针离开时安排收起，但拖拽条在用或任意菜单/浮层打开时保持展开；标题栏的 pin 切换模式。frame 的 React action bag 和 pin 都是内部接缝；缺失时功能自动失效。
+21. **OpenCode 模型同步**：Host 半在 `loader.await()` 之后读取 `~/.cache/opencode/models.json` 和 `~/.config/opencode/opencode.jsonc`，按路由 id / `baseURL` 匹配已有 provider，并把模型翻译成 pi-ai profile。新增模型或“仍保持插件写入值”的模型通过 `ctx.settings.mutate(entryId, [{ op: 'set', path: ['providers', route, 'models'], value }], revision)` 写回 profile patch；随后 `llm-pi-ai` 的 volatile 配置更新会让模型目录自动刷新。同步记录保存在 `$DSH_HOME/storages/raindrop-plugin-opencode-sync.json`：`known` 让删掉的 id 不再回来，`managed` 记住哪些条目仍归插件维护。
 
 如果以后 DSH 改了 CSS Module 的类名，插件会回退到“时钟用行内第三个直接 `<span>`、标题用第二个直接 `<span>`”；如果整行结构都变了，它只会失效（变成 no-op），不会破坏行内容。排序/筛选同样只在结构匹配时生效。
 
 ## 兼容性
 
-按 DSH `0.2.1-rc.5`（web profile）编写。客户端依赖 `sessions` 服务；Host 半依赖 `webServer`、`connection` 和可选的 `sessionQuery`（缺失时路由返回空表，日期回退到最后活动）。项目标签可选读取公开的 `workspaces` 服务；缺失时仍可用工作区分组标题或会话 `cwd` 得到项目名。自有额度告警使用模型标签的 `data-provider-id` 或会话的 `modelSelection` projection；两者都不存在时保持静默。版本块使用 `window.__DSH_BOOT__.release` 和 npm 支撑的 Host 路由；离线时显示“获取失败”，不会阻塞界面。侧栏宽度/悬停使用布局 frame 的内部 `setSidebar`/`toggleSidebar` action bag 和 56px 折叠图标条；缺失时保留应用默认行为。会话 git 版本依赖公开的 `session/created` 事件、`sessionQuery` 和可用的 `git`；目录不是仓库、git 缺失或事件缺失时只是没有徽标，不影响其他功能。插件从不自动切换分支，只有分支选择器会改 checkout。分支选择器额外需要 Host 半的 `GET /session-git/list` 和 `POST /session-git/switch`；旧 Host 只显示读取失败，不改分支。
+按 DSH `0.2.1-rc.5`（web profile）编写。客户端依赖 `sessions` 服务；Host 半依赖 `webServer`、`connection` 和可选的 `sessionQuery`（缺失时路由返回空表，日期回退到最后活动）。项目标签可选读取公开的 `workspaces` 服务；缺失时仍可用工作区分组标题或会话 `cwd` 得到项目名。自有额度告警使用模型标签的 `data-provider-id` 或会话的 `modelSelection` projection；两者都不存在时保持静默。版本块使用 `window.__DSH_BOOT__.release` 和 npm 支撑的 Host 路由；离线时显示“获取失败”，不会阻塞界面。侧栏宽度/悬停使用布局 frame 的内部 `setSidebar`/`toggleSidebar` action bag 和 56px 折叠图标条；缺失时保留应用默认行为。会话 git 版本依赖公开的 `session/created` 事件、`sessionQuery` 和可用的 `git`；目录不是仓库、git 缺失或事件缺失时只是没有徽标，不影响其他功能。插件从不自动切换分支，只有分支选择器会改 checkout。分支选择器额外需要 Host 半的 `GET /session-git/list` 和 `POST /session-git/switch`；旧 Host 只显示读取失败，不改分支。OpenCode 模型同步依赖 Host 的 `settings`/`configEditor` 服务、OpenCode 的本地 `models.json` / `opencode.jsonc`，以及模型选择器的 `conversation.input.model.options` slot；任一缺失时只是没有同步入口或状态记录，不会修改配置，也不影响其他功能。旧 Host 没有 `/opencode-models/*` 路由，模型菜单里不会出现同步行。
